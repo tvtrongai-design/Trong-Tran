@@ -19,6 +19,7 @@ import {
   Ruler,
   Save,
   ShieldAlert,
+  SlidersHorizontal,
   Sun,
   Type,
   Volume2,
@@ -185,11 +186,14 @@ export default function App() {
   );
   const [perfMonitorOpen, setPerfMonitorOpen] = useState(false);
   const [perfStats, setPerfStats] = useState<PerformanceStats | null>(null);
-  const [musicMenuOpen, setMusicMenuOpen] = useState(false);
+  const [viewMenuOpen, setViewMenuOpen] = useState(false);
+  const [hudOffsets, setHudOffsets] = useState({ leftTop: 72, rightTop: 72, centerTop: 72 });
   const viewportRef = useRef<Viewport3DHandle | null>(null);
+  const leftHeaderRef = useRef<HTMLDivElement | null>(null);
+  const rightHeaderRef = useRef<HTMLDivElement | null>(null);
   const exportMenuRef = useRef<HTMLDivElement | null>(null);
   const backupMenuRef = useRef<HTMLDivElement | null>(null);
-  const musicMenuRef = useRef<HTMLDivElement | null>(null);
+  const viewMenuRef = useRef<HTMLDivElement | null>(null);
   const musicEngineRef = useRef<AmbientMusicEngine | null>(null);
   const snapshotTimerRef = useRef<number | null>(null);
   const backupToastTimerRef = useRef<number | null>(null);
@@ -318,9 +322,35 @@ export default function App() {
     }
   }, [theme]);
 
-  // Close export / backup / music dropdowns on outside click
+  // Measure left & right header heights dynamically so floating HUDs below never overlap the top bar
   useEffect(() => {
-    if (!exportMenuOpen && !musicMenuOpen && !backupMenuOpen) return;
+    const updateOffsets = () => {
+      const leftRect = leftHeaderRef.current?.getBoundingClientRect();
+      const rightRect = rightHeaderRef.current?.getBoundingClientRect();
+      const leftTop = Math.ceil((leftRect?.bottom ?? 62) + 10);
+      const rightTop = Math.ceil((rightRect?.bottom ?? 62) + 10);
+      const centerTop = Math.max(leftTop, rightTop);
+      setHudOffsets((prev) =>
+        prev.leftTop === leftTop && prev.rightTop === rightTop && prev.centerTop === centerTop
+          ? prev
+          : { leftTop, rightTop, centerTop }
+      );
+    };
+
+    updateOffsets();
+    const ro = new ResizeObserver(updateOffsets);
+    if (leftHeaderRef.current) ro.observe(leftHeaderRef.current);
+    if (rightHeaderRef.current) ro.observe(rightHeaderRef.current);
+    window.addEventListener('resize', updateOffsets);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', updateOffsets);
+    };
+  }, []);
+
+  // Close export / backup / view dropdowns on outside click
+  useEffect(() => {
+    if (!exportMenuOpen && !viewMenuOpen && !backupMenuOpen) return;
     const onPointerDown = (e: PointerEvent) => {
       if (exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
         setExportMenuOpen(false);
@@ -328,13 +358,13 @@ export default function App() {
       if (backupMenuRef.current && !backupMenuRef.current.contains(e.target as Node)) {
         setBackupMenuOpen(false);
       }
-      if (musicMenuRef.current && !musicMenuRef.current.contains(e.target as Node)) {
-        setMusicMenuOpen(false);
+      if (viewMenuRef.current && !viewMenuRef.current.contains(e.target as Node)) {
+        setViewMenuOpen(false);
       }
     };
     window.addEventListener('pointerdown', onPointerDown);
     return () => window.removeEventListener('pointerdown', onPointerDown);
-  }, [exportMenuOpen, musicMenuOpen, backupMenuOpen]);
+  }, [exportMenuOpen, viewMenuOpen, backupMenuOpen]);
 
   // Keep latest 3D configuration, pins, and measurements in a ref so the 5-minute timer never resets or reads stale state
   const backupStateRef = useRef({
@@ -678,7 +708,7 @@ export default function App() {
       } else if (e.key === 'Escape') {
         if (exportMenuOpen) setExportMenuOpen(false);
         else if (backupMenuOpen) setBackupMenuOpen(false);
-        else if (musicMenuOpen) setMusicMenuOpen(false);
+        else if (viewMenuOpen) setViewMenuOpen(false);
         else if (drawerOpen) setDrawerOpen(false);
         else if (measureDraftStart) setMeasureDraftStart(null);
         else if (measureMode) setMeasureMode(false);
@@ -700,7 +730,7 @@ export default function App() {
   }, [
     exportMenuOpen,
     backupMenuOpen,
-    musicMenuOpen,
+    viewMenuOpen,
     drawerOpen,
     measureDraftStart,
     measureMode,
@@ -1211,6 +1241,13 @@ export default function App() {
 
   return (
     <div
+      style={
+        {
+          '--hud-left-top': `${hudOffsets.leftTop}px`,
+          '--hud-right-top': `${hudOffsets.rightTop}px`,
+          '--hud-top': `${hudOffsets.centerTop}px`,
+        } as React.CSSProperties
+      }
       className={`relative w-screen h-screen overflow-hidden ${
         isDark ? 'bg-[#0b1220] text-slate-100' : 'bg-[#eef2f6] text-slate-900'
       }`}
@@ -1269,102 +1306,246 @@ export default function App() {
         onSelectMeasurement={handleSelectMeasurementById}
       />
 
-      {/* Minimal Top-Left Project Identification (Clean Unboxed Typography) */}
-      <header className="pointer-events-none fixed top-0 left-0 right-0 z-20 flex items-start justify-between gap-4 px-4 py-3">
+      {/* Single-Row Balanced Engineering Top Header (Zero HUD Overlap) */}
+      <header className="pointer-events-none fixed top-0 left-0 right-0 z-30 flex items-start justify-between gap-3 px-4 py-2.5">
         <div
-          className={`pointer-events-auto px-3.5 py-2 rounded-lg border shadow-sm ${
+          ref={leftHeaderRef}
+          className={`pointer-events-auto shrink-0 px-3 py-1.5 rounded-lg border shadow-sm ${
             isDark
-              ? 'bg-[#0f172a]/92 border-slate-700/90 text-slate-100'
-              : 'bg-white/92 border-slate-300/90 text-slate-900'
+              ? 'bg-[#0f172a]/94 border-slate-700/90 text-slate-100'
+              : 'bg-white/94 border-slate-300/90 text-slate-900'
           }`}
         >
-          <h1 className="text-sm font-bold tracking-tight whitespace-nowrap">
-            HTXLNT Sinh Hoạt 52,8 m³/ngày · {PROJECT_INFO.drawingCode}
+          <h1 className="text-[13px] font-bold tracking-tight leading-tight whitespace-nowrap">
+            HTXLNT 52,8 m³/ngày · {PROJECT_INFO.drawingCode}
           </h1>
-          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-            <span>TTTM 06 Nguyễn Thụy, Quảng Ngãi</span>
+          <div className="mt-0.5 flex items-center gap-1.5 text-[10.5px] leading-tight text-slate-500 dark:text-slate-400 whitespace-nowrap">
+            <span>06 Nguyễn Thụy, Quảng Ngãi</span>
             <span aria-hidden="true">·</span>
             <span>QCVN 14:2025 Cột A</span>
           </div>
         </div>
 
-        {/* Top-Right Utility Controls: Labels Toggle + Quick Pin + Measure + Screenshot + Music + Theme + HTML + P&ID */}
-        <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-1.5">
-          <button
-            type="button"
-            onClick={() => handleToggleLayer('labels')}
-            title="Ẩn / Hiện nhãn tên bể và thiết bị 3D để nhìn rõ đường ống (Phím L)"
-            className={`flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              !layers.labels
-                ? isDark
-                  ? 'bg-sky-950/95 border-sky-500 text-sky-200 hover:border-sky-400'
-                  : 'bg-sky-50/95 border-sky-600 text-sky-900 hover:border-sky-700'
-                : isDark
-                  ? 'bg-[#0f172a]/94 border-slate-700 text-slate-100 hover:border-sky-400'
-                  : 'bg-white/94 border-slate-300 text-slate-800 hover:border-sky-600'
-            }`}
-          >
-            {layers.labels ? (
-              <>
-                <EyeOff className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
-                <span>Ẩn nhãn bể</span>
-              </>
-            ) : (
-              <>
-                <Eye className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
-                <span>Hiện nhãn bể</span>
-              </>
+        {/* Consolidated Top-Right Utility Bar */}
+        <div
+          ref={rightHeaderRef}
+          className="pointer-events-auto flex flex-wrap items-center justify-end gap-1.5 min-w-0"
+        >
+          {/* Display & Audio Consolidated Dropdown */}
+          <div ref={viewMenuRef} className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setViewMenuOpen((v) => !v);
+                setBackupMenuOpen(false);
+                setExportMenuOpen(false);
+              }}
+              title="Tùy chọn hiển thị 3D (Nhãn bể L, Compact View C, Nắp mương G, Giao diện Sáng/Tối & Nhạc nền)"
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                viewMenuOpen || !layers.trenchGrating || !layers.labels
+                  ? isDark
+                    ? 'bg-sky-950/95 border-sky-500 text-sky-200 hover:border-sky-400'
+                    : 'bg-sky-50/95 border-sky-600 text-sky-900 hover:border-sky-700'
+                  : isDark
+                    ? 'bg-[#0f172a]/94 border-slate-700 text-slate-100 hover:border-sky-400'
+                    : 'bg-white/94 border-slate-300 text-slate-800 hover:border-sky-600'
+              }`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+              <span>Hiển thị</span>
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+            </button>
+
+            {viewMenuOpen && (
+              <div
+                className={`absolute right-0 mt-1.5 w-72 rounded-lg border shadow-xl overflow-hidden z-40 ${
+                  isDark
+                    ? 'bg-[#0f172a] border-slate-700 text-slate-100'
+                    : 'bg-white border-slate-300 text-slate-900'
+                }`}
+              >
+                <div className="p-2 space-y-1 border-b border-slate-200/80 dark:border-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => handleToggleLayer('labels')}
+                    className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded text-xs transition-colors cursor-pointer ${
+                      isDark ? 'hover:bg-slate-800' : 'hover:bg-slate-100'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 font-medium">
+                      {layers.labels ? (
+                        <Eye className="w-3.5 h-3.5 text-sky-500" />
+                      ) : (
+                        <EyeOff className="w-3.5 h-3.5 text-slate-400" />
+                      )}
+                      <span>Nhãn bể &amp; thiết bị 3D (L)</span>
+                    </span>
+                    <span
+                      className={`font-mono text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                        layers.labels
+                          ? 'bg-sky-600 text-white'
+                          : isDark
+                            ? 'bg-slate-800 text-slate-400'
+                            : 'bg-slate-200 text-slate-600'
+                      }`}
+                    >
+                      {layers.labels ? 'Bật' : 'Ẩn'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setCompactView((v) => !v)}
+                    className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded text-xs transition-colors cursor-pointer ${
+                      isDark ? 'hover:bg-slate-800' : 'hover:bg-slate-100'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 font-medium">
+                      <Type
+                        className={`w-3.5 h-3.5 ${
+                          compactView ? 'text-emerald-500' : 'text-slate-400'
+                        }`}
+                      />
+                      <span>Compact View (C)</span>
+                    </span>
+                    <span
+                      className={`font-mono text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                        compactView
+                          ? 'bg-emerald-600 text-white'
+                          : isDark
+                            ? 'bg-slate-800 text-slate-400'
+                            : 'bg-slate-200 text-slate-600'
+                      }`}
+                    >
+                      {compactView ? 'Bật' : 'Tắt'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleToggleTrenchGrating}
+                    className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded text-xs transition-colors cursor-pointer ${
+                      isDark ? 'hover:bg-slate-800' : 'hover:bg-slate-100'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 font-medium">
+                      <Grid2x2
+                        className={`w-3.5 h-3.5 ${
+                          !layers.trenchGrating ? 'text-cyan-500' : 'text-slate-400'
+                        }`}
+                      />
+                      <span>Nắp đan mương ống (G)</span>
+                    </span>
+                    <span
+                      className={`font-mono text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                        !layers.trenchGrating
+                          ? 'bg-cyan-600 text-white'
+                          : isDark
+                            ? 'bg-slate-800 text-slate-300'
+                            : 'bg-slate-200 text-slate-700'
+                      }`}
+                    >
+                      {layers.trenchGrating ? 'Đang đóng' : 'Đã mở'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setTheme(isDark ? 'light-bim' : 'dark-studio')}
+                    className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded text-xs transition-colors cursor-pointer ${
+                      isDark ? 'hover:bg-slate-800' : 'hover:bg-slate-100'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 font-medium">
+                      {isDark ? (
+                        <Sun className="w-3.5 h-3.5 text-amber-400" />
+                      ) : (
+                        <Moon className="w-3.5 h-3.5 text-slate-600" />
+                      )}
+                      <span>Giao diện hiển thị</span>
+                    </span>
+                    <span
+                      className={`font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded ${
+                        isDark ? 'bg-slate-800 text-amber-300' : 'bg-slate-200 text-slate-700'
+                      }`}
+                    >
+                      {isDark ? 'Tối Studio' : 'Sáng BIM'}
+                    </span>
+                  </button>
+                </div>
+
+                {/* Integrated Ambient Audio Section */}
+                <div className="p-2.5">
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <span className="flex items-center gap-1.5 text-xs font-semibold">
+                      {musicPlaying ? (
+                        <Volume2 className="w-3.5 h-3.5 text-sky-500" />
+                      ) : (
+                        <Music className="w-3.5 h-3.5 text-slate-400" />
+                      )}
+                      <span>Âm thanh nền</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleToggleMusic}
+                      className={`flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold rounded border cursor-pointer shrink-0 ${
+                        musicPlaying
+                          ? 'bg-sky-600 border-sky-500 text-white'
+                          : isDark
+                            ? 'bg-slate-800 border-slate-700 text-slate-300'
+                            : 'bg-slate-100 border-slate-300 text-slate-700'
+                      }`}
+                    >
+                      {musicPlaying ? <Volume2 className="w-3 h-3" /> : <VolumeX className="w-3 h-3" />}
+                      <span>{musicPlaying ? 'Bật' : 'Tắt'}</span>
+                    </button>
+                  </div>
+
+                  <div className="mb-2">
+                    <div className="flex items-center justify-between text-[10.5px] text-slate-500 dark:text-slate-400 mb-1">
+                      <span>Âm lượng</span>
+                      <span className="font-mono tabular-nums">{Math.round(musicVolume * 100)}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={Math.round(musicVolume * 100)}
+                      onChange={(e) => handleChangeMusicVolume(Number(e.target.value) / 100)}
+                      className={`tech-slider w-full ${isDark ? 'bg-slate-700' : 'bg-slate-200'}`}
+                    />
+                  </div>
+
+                  <div className="flex flex-col gap-1">
+                    {AMBIENT_MUSIC_MODES.map((m) => {
+                      const active = musicMode === m.id;
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() => handleChangeMusicMode(m.id)}
+                          className={`px-2 py-1.5 rounded border text-left cursor-pointer transition-colors ${
+                            active
+                              ? 'bg-sky-600 border-sky-500 text-white'
+                              : isDark
+                                ? 'bg-slate-800/75 border-slate-700 text-slate-200 hover:border-sky-400'
+                                : 'bg-slate-50 border-slate-200 text-slate-800 hover:border-sky-500'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-semibold">{m.label}</span>
+                            {active && <Check className="w-3 h-3 shrink-0" />}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
             )}
-          </button>
+          </div>
 
-          <button
-            type="button"
-            onClick={() => setCompactView((v) => !v)}
-            title="Chế độ Compact View: bỏ khung viền tất cả nhãn 3D (bể, thiết bị, kích thước đo), chỉ hiển thị chữ đổ bóng nhẹ và chỉ hiện kích thước chi tiết khi chọn đối tượng (Phím C)"
-            className={`flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              compactView
-                ? isDark
-                  ? 'bg-emerald-950/95 border-emerald-500 text-emerald-200 hover:border-emerald-400'
-                  : 'bg-emerald-50/95 border-emerald-600 text-emerald-900 hover:border-emerald-700'
-                : isDark
-                  ? 'bg-[#0f172a]/94 border-slate-700 text-slate-100 hover:border-emerald-400'
-                  : 'bg-white/94 border-slate-300 text-slate-800 hover:border-emerald-600'
-            }`}
-          >
-            <Type
-              className={`w-3.5 h-3.5 ${
-                compactView
-                  ? 'text-emerald-600 dark:text-emerald-400'
-                  : 'text-slate-500 dark:text-slate-400'
-              }`}
-            />
-            <span>Compact View</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleToggleTrenchGrating}
-            title="Ẩn / Hiện toàn bộ nắp đan mương kỹ thuật, mương nhánh và rãnh sàn để nhìn rõ các tầng ống & dòng nước đang luân chuyển (Phím G)"
-            className={`flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              !layers.trenchGrating
-                ? isDark
-                  ? 'bg-cyan-950/95 border-cyan-500 text-cyan-200 hover:border-cyan-400'
-                  : 'bg-cyan-50/95 border-cyan-600 text-cyan-900 hover:border-cyan-700'
-                : isDark
-                  ? 'bg-[#0f172a]/94 border-slate-700 text-slate-100 hover:border-cyan-400'
-                  : 'bg-white/94 border-slate-300 text-slate-800 hover:border-cyan-600'
-            }`}
-          >
-            <Grid2x2
-              className={`w-3.5 h-3.5 ${
-                !layers.trenchGrating
-                  ? 'text-cyan-600 dark:text-cyan-400'
-                  : 'text-slate-500 dark:text-slate-400'
-              }`}
-            />
-            <span>{layers.trenchGrating ? 'Ẩn nắp mương' : 'Hiện nắp mương'}</span>
-          </button>
-
+          {/* Quick Pin + Voice + Annotation Filter */}
           <div
             className={`flex items-center rounded-lg border shadow-sm overflow-hidden transition-colors ${
               pinPlacementMode
@@ -1384,17 +1565,17 @@ export default function App() {
               type="button"
               onClick={handleTogglePinPlacement}
               title="Cắm ghim ghi chú tại bất kỳ điểm nào trên mô hình 3D (Phím N)"
-              className="flex items-center gap-1.5 pl-3 pr-2 py-2 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+              className="flex items-center gap-1 pl-2.5 pr-2 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
             >
               {pinPlacementMode ? (
                 <>
                   <X className="w-3.5 h-3.5" />
-                  <span>{voicePinOnce ? 'Hủy ghi âm ghim' : 'Hủy cắm ghim'}</span>
+                  <span>{voicePinOnce ? 'Hủy ghi âm' : 'Hủy ghim'}</span>
                 </>
               ) : (
                 <>
                   <MapPin className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
-                  <span>+ Cắm ghim</span>
+                  <span>+ Ghim</span>
                 </>
               )}
             </button>
@@ -1402,7 +1583,7 @@ export default function App() {
               type="button"
               onClick={handleStartVoicePinPlacement}
               title="Cắm ghim bằng giọng nói: bấm điểm 3D và đọc trực tiếp ghi chú (Phím V)"
-              className={`flex items-center gap-1 px-2 py-2 border-l text-xs font-semibold cursor-pointer transition-colors ${
+              className={`flex items-center gap-1 px-1.5 py-1.5 border-l text-xs font-semibold cursor-pointer transition-colors ${
                 pinPlacementMode
                   ? voicePinOnce
                     ? 'border-rose-400/70 bg-rose-700 text-white'
@@ -1418,7 +1599,7 @@ export default function App() {
               type="button"
               onClick={handleToggleAnnotationPanel}
               title="Mở bảng quản lý & lọc danh sách ghi chú theo phân loại"
-              className={`flex items-center gap-1 px-2 py-2 border-l text-[11px] font-mono font-semibold tabular-nums cursor-pointer transition-colors ${
+              className={`flex items-center gap-1 px-2 py-1.5 border-l text-[11px] font-mono font-semibold tabular-nums cursor-pointer transition-colors ${
                 pinPlacementMode
                   ? voicePinOnce
                     ? 'border-rose-400/70 hover:bg-rose-700'
@@ -1437,7 +1618,7 @@ export default function App() {
             type="button"
             onClick={handleToggleMeasureMode}
             title="Đo khoảng cách giữa 2 điểm bất kỳ trên mô hình 3D (Phím M)"
-            className={`flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg border shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               measureMode
                 ? 'bg-teal-600 border-teal-500 text-white hover:bg-teal-700'
                 : isDark
@@ -1466,7 +1647,7 @@ export default function App() {
                 ? `Kiểm tra va chạm 3D: ${clashSummary.exteriorClashCount} ngoài bể ngầm · ${clashSummary.inTankClashCount} trong bể ngầm · ${clashSummary.approvedSleeveCount} sleeve đã đặt`
                 : 'Kiểm tra va chạm tự động giữa đường ống công nghệ & kết cấu bê tông BTCT'
             }
-            className={`flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               clashPanelOpen
                 ? (clashSummary?.exteriorClashCount ?? 0) === 0
                   ? 'bg-emerald-600 border-emerald-500 text-white hover:bg-emerald-700'
@@ -1492,7 +1673,7 @@ export default function App() {
             <span>Va chạm</span>
             {clashSummary && (
               <span
-                className={`font-mono text-[10px] font-bold px-1.5 py-0.5 rounded tabular-nums ${
+                className={`font-mono text-[10px] font-bold px-1.5 py-px rounded tabular-nums ${
                   clashPanelOpen
                     ? 'bg-black/25 text-white'
                     : clashSummary.exteriorClashCount > 0
@@ -1500,175 +1681,21 @@ export default function App() {
                       : 'bg-emerald-600 text-white'
                 }`}
               >
-                {clashSummary.exteriorClashCount} ngoài
+                {clashSummary.exteriorClashCount}
               </span>
             )}
-          </button>
-
-          <button
-            type="button"
-            onClick={handleCaptureScreenshot}
-            title="Chụp ảnh màn hình mô hình 3D hiện tại (.png)"
-            className={`flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              snapshotSaved
-                ? 'bg-emerald-600 border-emerald-500 text-white'
-                : isDark
-                  ? 'bg-[#0f172a]/94 border-slate-700 text-slate-100 hover:border-sky-400'
-                  : 'bg-white/94 border-slate-300 text-slate-800 hover:border-sky-600'
-            }`}
-          >
-            {snapshotSaved ? (
-              <>
-                <Check className="w-3.5 h-3.5" />
-                <span>Đã lưu PNG</span>
-              </>
-            ) : (
-              <>
-                <Camera className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
-                <span>Chụp ảnh</span>
-              </>
-            )}
-          </button>
-
-          <div ref={musicMenuRef} className="relative flex items-center">
-            <div
-              className={`flex items-center rounded-lg border shadow-sm overflow-hidden transition-colors ${
-                musicPlaying
-                  ? 'bg-sky-600 border-sky-500 text-white'
-                  : isDark
-                    ? 'bg-[#0f172a]/94 border-slate-700 text-slate-100 hover:border-sky-400'
-                    : 'bg-white/94 border-slate-300 text-slate-800 hover:border-sky-600'
-              }`}
-            >
-              <button
-                type="button"
-                onClick={handleToggleMusic}
-                title={musicPlaying ? 'Tắt nhạc nền' : 'Bật nhạc nền thư giãn khi trình diễn'}
-                className="flex items-center gap-1.5 pl-3 pr-2 py-2 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                {musicPlaying ? (
-                  <Volume2 className="w-3.5 h-3.5" />
-                ) : (
-                  <Music className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
-                )}
-                <span>{musicPlaying ? 'Đang phát' : 'Nhạc nền'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setMusicMenuOpen((v) => !v)}
-                title="Tùy chỉnh âm lượng & chế độ nhạc nền"
-                className={`px-1.5 py-2 border-l cursor-pointer transition-colors ${
-                  musicPlaying
-                    ? 'border-sky-500/70 hover:bg-sky-700'
-                    : isDark
-                      ? 'border-slate-700 hover:bg-slate-800'
-                      : 'border-slate-200 hover:bg-slate-100'
-                }`}
-              >
-                <ChevronDown className="w-3.5 h-3.5" />
-              </button>
-            </div>
-
-            {musicMenuOpen && (
-              <div
-                className={`absolute right-0 top-full mt-1.5 w-72 rounded-lg border shadow-xl p-3 z-40 ${
-                  isDark
-                    ? 'bg-[#0f172a] border-slate-700 text-slate-100'
-                    : 'bg-white border-slate-300 text-slate-900'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2 mb-2.5">
-                  <div>
-                    <div className="text-xs font-semibold">Âm thanh nền HTXLNT</div>
-                    <div className="text-[10px] text-slate-500 dark:text-slate-400">
-                      Âm cảnh phù hợp hệ thống nước sạch &amp; BIM
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleToggleMusic}
-                    className={`flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border cursor-pointer shrink-0 ${
-                      musicPlaying
-                        ? 'bg-sky-600 border-sky-500 text-white'
-                        : isDark
-                          ? 'bg-slate-800 border-slate-700 text-slate-300'
-                          : 'bg-slate-100 border-slate-300 text-slate-700'
-                    }`}
-                  >
-                    {musicPlaying ? <Volume2 className="w-3 h-3" /> : <VolumeX className="w-3 h-3" />}
-                    <span>{musicPlaying ? 'Bật' : 'Tắt'}</span>
-                  </button>
-                </div>
-
-                <div className="mb-3">
-                  <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 mb-1">
-                    <span>Âm lượng</span>
-                    <span className="font-mono tabular-nums">{Math.round(musicVolume * 100)}%</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    value={Math.round(musicVolume * 100)}
-                    onChange={(e) => handleChangeMusicVolume(Number(e.target.value) / 100)}
-                    className={`tech-slider w-full ${isDark ? 'bg-slate-700' : 'bg-slate-200'}`}
-                  />
-                </div>
-
-                <div className="flex flex-col gap-1.5">
-                  {AMBIENT_MUSIC_MODES.map((m) => {
-                    const active = musicMode === m.id;
-                    return (
-                      <button
-                        key={m.id}
-                        type="button"
-                        onClick={() => handleChangeMusicMode(m.id)}
-                        className={`px-2.5 py-2 rounded border text-left cursor-pointer transition-colors ${
-                          active
-                            ? 'bg-sky-600 border-sky-500 text-white'
-                            : isDark
-                              ? 'bg-slate-800/75 border-slate-700 text-slate-200 hover:border-sky-400'
-                              : 'bg-slate-50 border-slate-200 text-slate-800 hover:border-sky-500'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[11px] font-semibold">{m.label}</span>
-                          {active && <Check className="w-3 h-3 shrink-0" />}
-                        </div>
-                        <div
-                          className={`text-[10px] leading-snug mt-0.5 ${
-                            active ? 'text-sky-100' : 'text-slate-500 dark:text-slate-400'
-                          }`}
-                        >
-                          {m.description}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setTheme(isDark ? 'light-bim' : 'dark-studio')}
-            className={`flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              isDark
-                ? 'bg-[#0f172a]/94 border-slate-700 text-slate-100 hover:border-sky-400'
-                : 'bg-white/94 border-slate-300 text-slate-800 hover:border-sky-600'
-            }`}
-          >
-            {isDark ? <Sun className="w-3.5 h-3.5 text-amber-400" /> : <Moon className="w-3.5 h-3.5 text-slate-700" />}
-            <span>{isDark ? 'Sáng BIM' : 'Tối Studio'}</span>
           </button>
 
           <div ref={backupMenuRef} className="relative">
             <button
               type="button"
-              onClick={() => setBackupMenuOpen((v) => !v)}
+              onClick={() => {
+                setBackupMenuOpen((v) => !v);
+                setViewMenuOpen(false);
+                setExportMenuOpen(false);
+              }}
               title="Tự động sao lưu cấu hình 3D, vị trí ghim và phép đo mỗi 5 phút vào localStorage"
-              className={`flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg border shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 backupJustSaved
                   ? 'bg-emerald-600 border-emerald-500 text-white'
                   : isDark
@@ -1679,7 +1706,7 @@ export default function App() {
               {backupJustSaved ? (
                 <>
                   <Check className="w-3.5 h-3.5" />
-                  <span>Đã sao lưu</span>
+                  <span>Đã lưu</span>
                 </>
               ) : (
                 <>
@@ -1783,24 +1810,39 @@ export default function App() {
           <div ref={exportMenuRef} className="relative">
             <button
               type="button"
-              onClick={() => setExportMenuOpen((v) => !v)}
+              onClick={() => {
+                setExportMenuOpen((v) => !v);
+                setViewMenuOpen(false);
+                setBackupMenuOpen(false);
+              }}
               disabled={exporting3D || exportingPdf}
-              title="Xuất hồ sơ báo cáo kỹ thuật trực tiếp sang PDF, HTML hoặc mô hình 3D"
-              className={`flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 ${
-                isDark
-                  ? 'bg-[#0f172a]/94 border-slate-700 text-slate-100 hover:border-sky-400'
-                  : 'bg-white/94 border-slate-300 text-slate-800 hover:border-sky-600'
+              title="Chụp ảnh 3D (.png) hoặc xuất hồ sơ báo cáo kỹ thuật PDF, HTML, mô hình 3D"
+              className={`flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg border shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 ${
+                snapshotSaved
+                  ? 'bg-emerald-600 border-emerald-500 text-white'
+                  : isDark
+                    ? 'bg-[#0f172a]/94 border-slate-700 text-slate-100 hover:border-sky-400'
+                    : 'bg-white/94 border-slate-300 text-slate-800 hover:border-sky-600'
               }`}
             >
-              <FileDown className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
-              <span>
-                {exportingPdf
-                  ? 'Đang tạo PDF...'
-                  : exporting3D
-                    ? 'Đang xuất HTML...'
-                    : 'Xuất báo cáo'}
-              </span>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+              {snapshotSaved ? (
+                <>
+                  <Check className="w-3.5 h-3.5" />
+                  <span>Đã lưu PNG</span>
+                </>
+              ) : (
+                <>
+                  <FileDown className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+                  <span>
+                    {exportingPdf
+                      ? 'Đang tạo PDF...'
+                      : exporting3D
+                        ? 'Đang xuất HTML...'
+                        : 'Xuất file'}
+                  </span>
+                  <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                </>
+              )}
             </button>
 
             {exportMenuOpen && (
@@ -1811,6 +1853,27 @@ export default function App() {
                     : 'bg-white border-slate-300 text-slate-900'
                 }`}
               >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setExportMenuOpen(false);
+                    handleCaptureScreenshot();
+                  }}
+                  className={`w-full flex items-start gap-2.5 px-3.5 py-2.5 text-left transition-colors cursor-pointer border-b ${
+                    isDark
+                      ? 'border-slate-800 hover:bg-slate-800/80'
+                      : 'border-slate-100 hover:bg-slate-50'
+                  }`}
+                >
+                  <Camera className="w-4 h-4 text-sky-600 dark:text-sky-400 mt-0.5 shrink-0" />
+                  <div>
+                    <div className="text-xs font-semibold">Chụp ảnh mô hình 3D (.png)</div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      Lưu nhanh ảnh chụp khung hình 3D độ phân giải cao hiện tại
+                    </div>
+                  </div>
+                </button>
+
                 <button
                   type="button"
                   onClick={handleExportReportPdf}
@@ -1874,10 +1937,11 @@ export default function App() {
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
-            className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-sky-600 text-white hover:bg-sky-700 shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            title="Mở sơ đồ P&ID & Bảng chuẩn đầu ra QCVN 14:2025 Cột A"
+            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-sky-600 text-white hover:bg-sky-700 shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <FileSpreadsheet className="w-3.5 h-3.5" />
-            <span>P&ID & QCVN 14</span>
+            <span>P&amp;ID</span>
           </button>
         </div>
       </header>

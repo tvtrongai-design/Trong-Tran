@@ -46,7 +46,7 @@ export const MeasurePanel: React.FC<MeasurePanelProps> = ({
 
   return (
     <aside
-      className={`fixed top-16 right-4 z-30 w-[356px] max-w-[calc(100vw-2rem)] max-h-[calc(100vh-14.5rem)] flex flex-col border rounded-lg shadow-xl overflow-hidden ${
+      className={`fixed top-[var(--hud-right-top,72px)] right-4 z-30 w-[356px] max-w-[calc(100vw-2rem)] max-h-[calc(100vh-var(--hud-right-top,72px)-96px)] flex flex-col border rounded-lg shadow-xl overflow-hidden ${
         isDark
           ? 'bg-[#0f172a]/96 border-slate-700 text-slate-100'
           : 'bg-white/96 border-slate-300 text-slate-900'

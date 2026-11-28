@@ -26,6 +26,7 @@ export interface MaterialLibrary {
   pipeProcess: THREE.MeshStandardMaterial;
   pipeClean: THREE.MeshStandardMaterial;
   pipeAir: THREE.MeshStandardMaterial;
+  pipeInoxHotAir: THREE.MeshStandardMaterial;
   pipeOdor: THREE.MeshStandardMaterial;
   pipeChem: THREE.MeshStandardMaterial;
   pipeElectrical: THREE.MeshStandardMaterial;
@@ -400,6 +401,13 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): MaterialLi
     metalness: 0.2,
   });
 
+  // High-contrast metallic gold-yellow for Inox 304 hot compressed air header (AB04) so it pops against concrete walls
+  const pipeInoxHotAir = new THREE.MeshStandardMaterial({
+    color: 0xeab308,
+    roughness: 0.28,
+    metalness: 0.45,
+  });
+
   const pipeOdor = new THREE.MeshStandardMaterial({
     color: 0x9333ea,
     roughness: 0.35,
@@ -522,6 +530,8 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): MaterialLi
     pipeClean.emissiveIntensity = pipeEmissive;
     pipeAir.emissive.setHex(0xec4899);
     pipeAir.emissiveIntensity = pipeEmissive;
+    pipeInoxHotAir.emissive.setHex(0xeab308);
+    pipeInoxHotAir.emissiveIntensity = pipeEmissive;
     pipeOdor.emissive.setHex(0x9333ea);
     pipeOdor.emissiveIntensity = pipeEmissive;
     pipeChem.emissive.setHex(0x10b981);
@@ -559,6 +569,7 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): MaterialLi
     pipeProcess,
     pipeClean,
     pipeAir,
+    pipeInoxHotAir,
     pipeOdor,
     pipeChem,
     pipeElectrical,
@@ -594,6 +605,7 @@ export function createMaterialLibrary(renderer: THREE.WebGLRenderer): MaterialLi
     pipeProcess,
     pipeClean,
     pipeAir,
+    pipeInoxHotAir,
     pipeOdor,
     pipeChem,
     pipeElectrical,

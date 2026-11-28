@@ -602,7 +602,7 @@ export const Viewport3D = forwardRef<Viewport3DHandle, Viewport3DProps>(
 
       {/* Placement / Measure Mode Active Hint Banner */}
       {pinPlacementMode && (
-        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-30">
+        <div className="fixed top-[var(--hud-top,72px)] left-1/2 -translate-x-1/2 z-30">
           <div
             className={`flex items-center gap-2.5 px-3.5 py-1.5 rounded-md border text-white text-xs font-medium shadow-md whitespace-nowrap ${
               voicePinActive || autoVoiceOnPin
@@ -645,7 +645,7 @@ export const Viewport3D = forwardRef<Viewport3DHandle, Viewport3DProps>(
       )}
 
       {measureMode && (
-        <div className="pointer-events-none fixed top-16 left-1/2 -translate-x-1/2 z-30">
+        <div className="pointer-events-none fixed top-[var(--hud-top,72px)] left-1/2 -translate-x-1/2 z-30">
           <div className="px-4 py-1.5 rounded-md border border-teal-500 bg-teal-700 text-white text-xs font-medium shadow-md whitespace-nowrap">
             {measureDraftStart
               ? 'Đo khoảng cách 3D (2/2): Bấm chọn điểm thứ hai trên mô hình (Esc để hủy điểm 1)'
@@ -1011,7 +1011,7 @@ export const Viewport3D = forwardRef<Viewport3DHandle, Viewport3DProps>(
             controllerRef.current?.focusEntity('T02');
           }}
           title="Lưu lượng nước thải nạp vào Bể điều hòa T02 (đồng bộ theo simSpeed) — Bấm để xem chi tiết bể"
-          className={`fixed top-16 right-4 z-20 flex flex-col items-end transition-opacity duration-200 ${
+          className={`fixed top-[var(--hud-right-top,72px)] right-4 z-20 flex flex-col items-end transition-opacity duration-200 ${
             pickModeActive ? 'pointer-events-none!' : 'cursor-pointer'
           }`}
         >

@@ -700,7 +700,7 @@ export function buildEquipment(mats: MaterialLibrary): EquipmentBuildResult {
   elecCurb.position.set(-5.25, 0.06, -4.28);
   trenchGroup.add(elecCurb);
 
-  // Indoor flush-grated recessed low-level pump suction & backwash floor channel (Z = -4.78, X = -0.82..+1.72)
+  // Indoor flush-grated recessed low-level pump suction floor channel (Z = -4.78, X = -0.82..+1.72)
   // Eliminates inverted U-loop air-lock on FP07A suction while keeping the indoor floor 100% flat & walkable!
   const indoorFloorGrate = new THREE.Mesh(new THREE.BoxGeometry(2.58, 0.024, 0.34), mats.gratingMetal);
   indoorFloorGrate.position.set(0.45, 0.008, -4.78);

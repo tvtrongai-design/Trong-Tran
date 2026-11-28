@@ -181,15 +181,6 @@ export function detectZoneFromCoords(
     };
   }
 
-  // 4. External breather vent stack along East exterior wall of Control House
-  if (x >= 2.15 && x <= 2.85 && z >= -6.6 && z <= -4.0 && rawY >= -0.2 && rawY <= 4.8) {
-    return {
-      label: 'Ống thông hơi vách ngoài Nhà ĐH',
-      zoneType: 'trench',
-      entityId: 'TRENCH',
-    };
-  }
-
   // 5. Control House interior & roof
   const inControlHouse =
     x >= CONTROL_HOUSE_BOUNDS.xMin &&

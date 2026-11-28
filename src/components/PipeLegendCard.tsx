@@ -20,7 +20,7 @@ export function PipeLegendCard({
 
   if (!open) {
     return (
-      <div className="fixed top-[74px] left-4 z-20">
+      <div className="fixed top-[var(--hud-left-top,72px)] left-4 z-20">
         <button
           type="button"
           onClick={onToggle}
@@ -48,7 +48,7 @@ export function PipeLegendCard({
   return (
     <aside
       aria-label="Chú giải màu đường ống 3D"
-      className={`fixed top-[74px] left-4 z-20 w-[274px] max-h-[calc(100vh-156px)] flex flex-col rounded-lg border shadow-md overflow-hidden ${
+      className={`fixed top-[var(--hud-left-top,72px)] left-4 z-20 w-[274px] max-h-[calc(100vh-var(--hud-left-top,72px)-76px)] flex flex-col rounded-lg border shadow-md overflow-hidden ${
         isDark
           ? 'bg-[#0f172a]/94 border-slate-700/90 text-slate-100'
           : 'bg-white/94 border-slate-300/90 text-slate-900'
@@ -135,8 +135,8 @@ export function PipeLegendCard({
                 item.metallic
                   ? {
                       background:
-                        'linear-gradient(180deg, #f8fafc 0%, #cbd5e1 45%, #94a3b8 80%, #e2e8f0 100%)',
-                      borderColor: isDark ? 'rgba(148,163,184,0.55)' : 'rgba(100,116,139,0.5)',
+                        'linear-gradient(180deg, #fef08a 0%, #eab308 48%, #a16207 82%, #fde047 100%)',
+                      borderColor: isDark ? 'rgba(250,204,21,0.6)' : 'rgba(161,98,7,0.55)',
                     }
                   : {
                       background: `linear-gradient(180deg, rgba(255,255,255,0.28) 0%, ${item.color} 38%, ${item.color} 78%, rgba(0,0,0,0.24) 100%)`,

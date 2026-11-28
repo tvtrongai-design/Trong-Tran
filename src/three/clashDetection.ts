@@ -69,8 +69,8 @@ function classifyPipeMaterial(
   if (m === mats.pipeAir) {
     return { systemId: 'air', label: 'Ống khí nén phân phối sục khí', color: '#ec4899' };
   }
-  if (m === mats.inox304) {
-    return { systemId: 'inox', label: 'Ống góp khí / Thông hơi Inox 304', color: '#94a3b8' };
+  if (m === mats.pipeInoxHotAir || m === mats.inox304) {
+    return { systemId: 'inox', label: 'Ống góp khí nóng Inox 304 (AB04)', color: '#eab308' };
   }
   if (m === mats.pipeOdor) {
     return { systemId: 'odor', label: 'Ống thu gom khí mùi về tháp BH', color: '#9333ea' };
