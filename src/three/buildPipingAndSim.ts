@@ -1,12 +1,56 @@
 import * as THREE from 'three';
 import { TANKS, TANK_FLOOR_Y } from '../data/wwtpData';
+import {
+  DEFAULT_PUMP_STATES,
+  PumpOperationState,
+  getMx03TargetVelocity,
+} from '../types/pumps';
 import { MaterialLibrary } from './materials';
+
+export type FlowCircuitKey =
+  | 'inlet'
+  | 't01_ab'
+  | 'wp01b'
+  | 'wp01b_bypass'
+  | 'wp02'
+  | 't03_t04'
+  | 'wp04_nitrate'
+  | 't04_t05'
+  | 'wp05_ras'
+  | 'wp05_was'
+  | 't05_t07a'
+  | 'fp07_suction'
+  | 'fp07_filter'
+  | 'fp07_backwash'
+  | 'air'
+  | 'odor_chem';
+
+const CIRCUIT_INDEX: Record<FlowCircuitKey, number> = {
+  inlet: 0,
+  t01_ab: 1,
+  wp01b: 2,
+  wp01b_bypass: 3,
+  wp02: 4,
+  t03_t04: 5,
+  wp04_nitrate: 6,
+  t04_t05: 7,
+  wp05_ras: 8,
+  wp05_was: 9,
+  t05_t07a: 10,
+  fp07_suction: 11,
+  fp07_filter: 12,
+  fp07_backwash: 13,
+  air: 14,
+  odor_chem: 15,
+};
+const CIRCUIT_COUNT = 16;
 
 export interface FlowRoute {
   curve: THREE.CatmullRomCurve3;
   colorHex: number;
   speed: number;
   count: number;
+  circuit: FlowCircuitKey;
 }
 
 export interface PipingAndSimResult {
@@ -16,6 +60,7 @@ export interface PipingAndSimResult {
   setSimActive: (activeFactor: number, aerationBoostFactor?: number) => void;
   setFlowParticlesVisible: (visible: boolean) => void;
   setTheme: (theme: 'light-bim' | 'dark-studio') => void;
+  setPumpStates: (states: PumpOperationState) => void;
   updateSimulation: (
     dt: number,
     elapsed: number,
@@ -506,7 +551,7 @@ export function buildPipingAndSim(
     mats.pipeRaw,
     mats
   );
-  flowRoutes.push({ curve: inletCurve, colorHex: 0xd97706, speed: 0.42, count: 6 });
+  flowRoutes.push({ curve: inletCurve, colorHex: 0xd97706, speed: 0.42, count: 6, circuit: 'inlet' });
 
   // 1b. Gravity transfer T01-A → T01-B (3x PVC D114 through center wall at WL 1.70)
   [-5.05, -4.6, -4.15].forEach((tx) => {
@@ -539,7 +584,7 @@ export function buildPipingAndSim(
     mats,
     [0.46]
   );
-  flowRoutes.push({ curve: sludge01ACurve, colorHex: 0x92400e, speed: 0.25, count: 5 });
+  flowRoutes.push({ curve: sludge01ACurve, colorHex: 0x92400e, speed: 0.25, count: 5, circuit: 'wp05_was' });
 
   // 1d. WP01B-A/B raw transfer T01-B → FLOWTECH R250 (recessed in trench at Y=-0.36, Z=-2.48) → T02 (PVC D60)
   const wp01bCurve = addPipeRun(
@@ -556,10 +601,10 @@ export function buildPipingAndSim(
     mats,
     [0.34, 0.62]
   );
-  flowRoutes.push({ curve: wp01bCurve, colorHex: 0xd97706, speed: 0.38, count: 8 });
+  flowRoutes.push({ curve: wp01bCurve, colorHex: 0xd97706, speed: 0.38, count: 8, circuit: 'wp01b' });
 
   // DN34 hydraulic bypass mixing branch back down into T01-B floor
-  addPipeRun(
+  const wp01bBypassCurve = addPipeRun(
     pipingGroup,
     [
       [-4.6, -0.65, -1.25],
@@ -571,6 +616,13 @@ export function buildPipingAndSim(
     mats,
     [0.25]
   );
+  flowRoutes.push({
+    curve: wp01bBypassCurve,
+    colorHex: 0xf59e0b,
+    speed: 0.48,
+    count: 5,
+    circuit: 'wp01b_bypass',
+  });
 
   // 1e. WP02-A/B equalization transfer T02 → T03 (PVC D60) + emergency slotted overflow D114
   const wp02Curve = addPipeRun(
@@ -586,7 +638,7 @@ export function buildPipingAndSim(
     mats,
     [0.52]
   );
-  flowRoutes.push({ curve: wp02Curve, colorHex: 0x3b82f6, speed: 0.42, count: 7 });
+  flowRoutes.push({ curve: wp02Curve, colorHex: 0x3b82f6, speed: 0.42, count: 7, circuit: 'wp02' });
 
   // T02 → T03 emergency overflow PVC D114 with 8mm slotted screen on T02 side
   addPipeRun(
@@ -614,7 +666,7 @@ export function buildPipingAndSim(
     mats
   );
   addSlottedScreenCap(pipingGroup, [3.08, -0.82, 0.85], mats);
-  flowRoutes.push({ curve: t03to04Curve, colorHex: 0x38bdf8, speed: 0.5, count: 5 });
+  flowRoutes.push({ curve: t03to04Curve, colorHex: 0x38bdf8, speed: 0.5, count: 5, circuit: 't03_t04' });
 
   // 1g. WP04-A/B Internal Nitrate Recycle T04 → T03 (PVC D60, 3.0 m3/h)
   const nitrateRecycleCurve = addPipeRun(
@@ -630,7 +682,7 @@ export function buildPipingAndSim(
     mats,
     [0.48]
   );
-  flowRoutes.push({ curve: nitrateRecycleCurve, colorHex: 0x60a5fa, speed: 0.45, count: 8 });
+  flowRoutes.push({ curve: nitrateRecycleCurve, colorHex: 0x60a5fa, speed: 0.45, count: 8, circuit: 'wp04_nitrate' });
 
   // 1h. T04 → T05 GRAVITY OVERFLOW (PVC D114 into T05 central stilling well, with 8mm screen on T04 side)
   const t04to05Curve = addPipeRun(
@@ -646,7 +698,7 @@ export function buildPipingAndSim(
     mats
   );
   addSlottedScreenCap(pipingGroup, [1.12, -0.87, 1.1], mats);
-  flowRoutes.push({ curve: t04to05Curve, colorHex: 0x38bdf8, speed: 0.46, count: 6 });
+  flowRoutes.push({ curve: t04to05Curve, colorHex: 0x38bdf8, speed: 0.46, count: 6, circuit: 't04_t05' });
 
   // 1i. WP05-A/B Sludge Return (T05 → T03) & Excess Sludge Waste (T05 → T06)
   const rasCurve = addPipeRun(
@@ -663,7 +715,7 @@ export function buildPipingAndSim(
     mats,
     [0.4]
   );
-  flowRoutes.push({ curve: rasCurve, colorHex: 0xb45309, speed: 0.34, count: 9 });
+  flowRoutes.push({ curve: rasCurve, colorHex: 0xb45309, speed: 0.34, count: 9, circuit: 'wp05_ras' });
 
   const wasCurve = addPipeRun(
     pipingGroup,
@@ -677,7 +729,7 @@ export function buildPipingAndSim(
     mats,
     [0.5]
   );
-  flowRoutes.push({ curve: wasCurve, colorHex: 0x92400e, speed: 0.28, count: 5 });
+  flowRoutes.push({ curve: wasCurve, colorHex: 0x92400e, speed: 0.28, count: 5, circuit: 'wp05_was' });
 
   // T06 Supernatant overflow return → T01-B (PVC D114)
   addPipeRun(
@@ -706,7 +758,7 @@ export function buildPipingAndSim(
     mats.pipeProcess,
     mats
   );
-  flowRoutes.push({ curve: t05to07ACurve, colorHex: 0x38bdf8, speed: 0.4, count: 6 });
+  flowRoutes.push({ curve: t05to07ACurve, colorHex: 0x38bdf8, speed: 0.4, count: 6, circuit: 't05_t07a' });
 
   // =========================================================================
   // 2. FILTER PUMP SUCTION (LOW ANTI-AIRLOCK), DISCHARGE, CLEAN WATER & BACKWASH
@@ -736,7 +788,7 @@ export function buildPipingAndSim(
     mats.pipeProcess,
     mats
   );
-  flowRoutes.push({ curve: toFilterSuctionCurve, colorHex: 0x3b82f6, speed: 0.34, count: 12 });
+  flowRoutes.push({ curve: toFilterSuctionCurve, colorHex: 0x3b82f6, speed: 0.34, count: 12, circuit: 'fp07_suction' });
   // Suction isolation valve & rubber flex joint on FP07A-A axial suction
   addManualValve(pipingGroup, [-0.65, 0.2, -4.9], 'z', 'y', 0.032, mats);
   addFlexJoint(pipingGroup, [-0.65, 0.2, -5.08], 'z', 0.032, mats);
@@ -771,7 +823,7 @@ export function buildPipingAndSim(
     mats.pipeProcess,
     mats
   );
-  flowRoutes.push({ curve: pumpToFilterCurve, colorHex: 0x3b82f6, speed: 0.45, count: 6 });
+  flowRoutes.push({ curve: pumpToFilterCurve, colorHex: 0x3b82f6, speed: 0.45, count: 6, circuit: 'fp07_suction' });
   addCheckValve(pipingGroup, [-0.65, 0.56, -5.24], 'y', 0.032, mats);
   addManualValve(pipingGroup, [-0.65, 0.82, -5.24], 'y', 'z', 0.032, mats);
   addManualValve(pipingGroup, [-0.65, 1.44, -5.9], 'y', 'z', 0.032, mats);
@@ -831,7 +883,7 @@ export function buildPipingAndSim(
     mats.pipeClean,
     mats
   );
-  flowRoutes.push({ curve: postFilterCurve, colorHex: 0x22d3ee, speed: 0.34, count: 12 });
+  flowRoutes.push({ curve: postFilterCurve, colorHex: 0x22d3ee, speed: 0.34, count: 12, circuit: 'fp07_filter' });
   // Operator valves & eye-level inline flowmeter FM07B on clean water header
   addManualValve(pipingGroup, [-0.65, 0.36, -6.34], 'z', 'y', 0.03, mats);
   addInlineFlowMeter(pipingGroup, [0.72, 1.12, -6.22], mats);
@@ -873,7 +925,7 @@ export function buildPipingAndSim(
     mats.pipeRaw,
     mats
   );
-  flowRoutes.push({ curve: backwashCurve, colorHex: 0xb45309, speed: 0.22, count: 10 });
+  flowRoutes.push({ curve: backwashCurve, colorHex: 0xb45309, speed: 0.28, count: 12, circuit: 'fp07_backwash' });
 
   // FT07-B rear backwash tie-in stub straight back into exposed North-wall collector
   addPipeRun(
@@ -955,7 +1007,7 @@ export function buildPipingAndSim(
     mats,
     [0.36, 0.86]
   );
-  flowRoutes.push({ curve: effluentCurve, colorHex: 0x06b6d4, speed: 0.4, count: 14 });
+  flowRoutes.push({ curve: effluentCurve, colorHex: 0x06b6d4, speed: 0.4, count: 14, circuit: 'fp07_filter' });
 
   // =========================================================================
   // 3. COMPRESSED AIR SUPPLY (AB04-A/B Rear SUS304 Hot-Side Risers → Check + Isolation Valves
@@ -1010,7 +1062,7 @@ export function buildPipingAndSim(
     mats.pipeInoxHotAir,
     mats
   );
-  flowRoutes.push({ curve: airHotCollectorCurve, colorHex: 0xfacc15, speed: 0.56, count: 10 });
+  flowRoutes.push({ curve: airHotCollectorCurve, colorHex: 0xfacc15, speed: 0.56, count: 10, circuit: 'air' });
   addManualValve(pipingGroup, [1.48, 1.44, -4.28], 'y', 'z', 0.042, mats);
   addFlangeCoupling(pipingGroup, [1.48, 1.15, -4.28], 'y', 0.044, mats);
 
@@ -1029,7 +1081,7 @@ export function buildPipingAndSim(
     mats.pipeAir,
     mats
   );
-  flowRoutes.push({ curve: airHeaderCurve, colorHex: 0xf472b6, speed: 0.52, count: 6 });
+  flowRoutes.push({ curve: airHeaderCurve, colorHex: 0xf472b6, speed: 0.52, count: 6, circuit: 'air' });
 
   // Branch down to T02 diffusers (drops to Y=-0.48 at Z=-2.69 to pass cleanly UNDER Effluent!)
   const airT02 = addPipeRun(
@@ -1046,7 +1098,7 @@ export function buildPipingAndSim(
     mats,
     [0.18]
   );
-  flowRoutes.push({ curve: airT02, colorHex: 0xf472b6, speed: 0.58, count: 6 });
+  flowRoutes.push({ curve: airT02, colorHex: 0xf472b6, speed: 0.58, count: 6, circuit: 'air' });
 
   // Branch across to T04 MBBR diffusers (drops to Y=-0.48 at Z=-2.69 to pass cleanly UNDER Effluent!)
   const airT04 = addPipeRun(
@@ -1066,7 +1118,7 @@ export function buildPipingAndSim(
     mats,
     [0.22]
   );
-  flowRoutes.push({ curve: airT04, colorHex: 0xf472b6, speed: 0.58, count: 8 });
+  flowRoutes.push({ curve: airT04, colorHex: 0xf472b6, speed: 0.58, count: 8, circuit: 'air' });
 
   // Branch D25 West along trench to T06 sludge digestion diffuser (offset X=-2.62 in trench to clear Odor T06 at X=-2.50!)
   addPipeRun(
@@ -1109,7 +1161,7 @@ export function buildPipingAndSim(
     mats.pipeOdor,
     mats
   );
-  flowRoutes.push({ curve: odorMainCurve, colorHex: 0xc084fc, speed: 0.44, count: 14 });
+  flowRoutes.push({ curve: odorMainCurve, colorHex: 0xc084fc, speed: 0.44, count: 14, circuit: 'odor_chem' });
 
   // East odor collector extension (T03 → joins main collector cleanly at T-junction X=+1.84, zero overlap!)
   addPipeRun(
@@ -1219,7 +1271,7 @@ export function buildPipingAndSim(
     mats.pipeChem,
     mats
   );
-  flowRoutes.push({ curve: chem1, colorHex: 0x34d399, speed: 0.3, count: 7 });
+  flowRoutes.push({ curve: chem1, colorHex: 0x34d399, speed: 0.3, count: 7, circuit: 'odor_chem' });
   addChemColorBand(pipingGroup, [-2.85, 0.38, -4.46], 'x', 0x6b3a19);
   addChemColorBand(pipingGroup, [1.38, 0.22, -4.28], 'y', 0x6b3a19);
 
@@ -1244,7 +1296,7 @@ export function buildPipingAndSim(
     mats.pipeChem,
     mats
   );
-  flowRoutes.push({ curve: chem4, colorHex: 0xf59e0b, speed: 0.28, count: 7 });
+  flowRoutes.push({ curve: chem4, colorHex: 0xf59e0b, speed: 0.28, count: 7, circuit: 'odor_chem' });
   addChemColorBand(pipingGroup, [-2.25, 0.47, -4.46], 'x', 0xd97706);
   addChemColorBand(pipingGroup, [1.22, 0.22, -4.28], 'y', 0xd97706);
 
@@ -1269,7 +1321,7 @@ export function buildPipingAndSim(
     mats.pipeChem,
     mats
   );
-  flowRoutes.push({ curve: chem3, colorHex: 0x94a3b8, speed: 0.28, count: 6 });
+  flowRoutes.push({ curve: chem3, colorHex: 0x94a3b8, speed: 0.28, count: 6, circuit: 'odor_chem' });
   addChemColorBand(pipingGroup, [-1.65, 0.56, -4.46], 'x', 0x94a3b8);
   addChemColorBand(pipingGroup, [1.3, 0.22, -4.28], 'y', 0x94a3b8);
 
@@ -1293,7 +1345,7 @@ export function buildPipingAndSim(
     mats.pipeChem,
     mats
   );
-  flowRoutes.push({ curve: chem2, colorHex: 0x2dd4bf, speed: 0.32, count: 7 });
+  flowRoutes.push({ curve: chem2, colorHex: 0x2dd4bf, speed: 0.32, count: 7, circuit: 'odor_chem' });
   addChemColorBand(pipingGroup, [-1.05, 0.65, -4.46], 'x', 0x14b8a6);
   addChemColorBand(pipingGroup, [1.14, 0.22, -4.28], 'y', 0x14b8a6);
 
@@ -1647,6 +1699,7 @@ export function buildPipingAndSim(
     minScale: number;
     maxScale: number;
     colorHex: number;
+    circuit: FlowCircuitKey;
   }
   const ringSpecs: SurfaceRingSpec[] = [];
   diffuserPositions.forEach((origin, dIdx) => {
@@ -1661,6 +1714,7 @@ export function buildPipingAndSim(
         minScale: 0.35,
         maxScale: tankId === 'T06' ? 1.55 : 1.35,
         colorHex: tankId === 'T06' ? 0xfef3c7 : 0xe0f2fe,
+        circuit: 'air',
       });
     }
   });
@@ -1675,6 +1729,7 @@ export function buildPipingAndSim(
       minScale: 0.4,
       maxScale: 2.0,
       colorHex: 0xfde68a,
+      circuit: 'inlet',
     });
   }
   // T01-B bypass jet rings
@@ -1688,6 +1743,7 @@ export function buildPipingAndSim(
       minScale: 0.35,
       maxScale: 1.7,
       colorHex: 0xfef3c7,
+      circuit: 'wp01b_bypass',
     });
   }
   // T03 MX03 mixer swirl rings
@@ -1705,6 +1761,7 @@ export function buildPipingAndSim(
         minScale: 0.75,
         maxScale: 2.35,
         colorHex: 0xbae6fd,
+        circuit: 't03_t04',
       });
     }
   });
@@ -1719,6 +1776,7 @@ export function buildPipingAndSim(
       minScale: 1.15,
       maxScale: 3.3,
       colorHex: 0x67e8f9,
+      circuit: 't04_t05',
     });
   }
   // T07A & T07B inlet ripples
@@ -1732,6 +1790,7 @@ export function buildPipingAndSim(
       minScale: 0.35,
       maxScale: 1.45,
       colorHex: 0x7dd3fc,
+      circuit: 't05_t07a',
     });
   }
   for (let k = 0; k < 3; k++) {
@@ -1744,6 +1803,7 @@ export function buildPipingAndSim(
       minScale: 0.35,
       maxScale: 1.65,
       colorHex: 0x22d3ee,
+      circuit: 'fp07_filter',
     });
   }
 
@@ -1776,6 +1836,7 @@ export function buildPipingAndSim(
     phase: number;
     speed: number;
     colorHex: number;
+    circuit: FlowCircuitKey;
   }
   const dropSpecs: CascadeDropSpec[] = [];
   // T01-A raw inlet waterfall
@@ -1790,6 +1851,7 @@ export function buildPipingAndSim(
       phase: k / 8,
       speed: 1.45,
       colorHex: 0xd97706,
+      circuit: 'inlet',
     });
   }
   // T02 WP01B discharge waterfall
@@ -1804,6 +1866,7 @@ export function buildPipingAndSim(
       phase: k / 6,
       speed: 1.5,
       colorHex: 0xf59e0b,
+      circuit: 'wp01b',
     });
   }
   // T03 -> T04 gravity overflow cascade (Updated 12.11!)
@@ -1818,6 +1881,7 @@ export function buildPipingAndSim(
       phase: k / 7,
       speed: 1.35,
       colorHex: 0x38bdf8,
+      circuit: 't03_t04',
     });
   }
   // T05 sawtooth weir North & West trickle droplets
@@ -1832,6 +1896,7 @@ export function buildPipingAndSim(
       phase: (k * 0.19) % 1,
       speed: 1.15,
       colorHex: 0x67e8f9,
+      circuit: 't05_t07a',
     });
   }
   for (let k = 0; k < 6; k++) {
@@ -1845,6 +1910,7 @@ export function buildPipingAndSim(
       phase: (k * 0.23 + 0.4) % 1,
       speed: 1.15,
       colorHex: 0x67e8f9,
+      circuit: 't05_t07a',
     });
   }
 
@@ -1910,6 +1976,10 @@ export function buildPipingAndSim(
     uAeroPhase: { value: 0 },
     uSimActive: { value: 1.0 },
     uAerationBoost: { value: 0.0 },
+    uMixerPhase: { value: 0 },
+    uMixerActivity: { value: 1.0 },
+    uT03FlowPhase: { value: 0 },
+    uT03FlowActivity: { value: 1.0 },
     uTopY: {
       value: new THREE.Vector3(
         TANK_FLOOR_Y + t02Spec.wlM,
@@ -2045,9 +2115,13 @@ export function buildPipingAndSim(
     blending: THREE.AdditiveBlending,
     sizeAttenuation: true,
   });
-  anoxicMat.customProgramCacheKey = () => 'wwtp-anoxic-particles-v1';
+  anoxicMat.customProgramCacheKey = () => 'wwtp-anoxic-particles-v2';
   anoxicMat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = aeroUniforms.uTime;
+    shader.uniforms.uMixerPhase = aeroUniforms.uMixerPhase;
+    shader.uniforms.uMixerActivity = aeroUniforms.uMixerActivity;
+    shader.uniforms.uT03FlowPhase = aeroUniforms.uT03FlowPhase;
+    shader.uniforms.uT03FlowActivity = aeroUniforms.uT03FlowActivity;
     shader.uniforms.uTopY = aeroUniforms.uTopY;
 
     shader.vertexShader = shader.vertexShader
@@ -2056,6 +2130,10 @@ export function buildPipingAndSim(
         /* glsl */ `
         #include <common>
         uniform float uTime;
+        uniform float uMixerPhase;
+        uniform float uMixerActivity;
+        uniform float uT03FlowPhase;
+        uniform float uT03FlowActivity;
         uniform vec3 uTopY;
         attribute vec4 aSeed;
         attribute float aMode;
@@ -2070,19 +2148,22 @@ export function buildPipingAndSim(
         float floorY = ${TANK_FLOOR_Y.toFixed(2)} + 0.18;
         float topY = uTopY.z - 0.1;
         if (aMode < 0.5) {
-          // MX03 twin-mixer elliptical racetrack & helical suspension inside T03
-          float ang = (aSeed.x + uTime * aSeed.w) * 6.2831853;
+          // MX03 twin-mixer elliptical racetrack & helical suspension inside T03 (responds to MX03 speed & reversal)
+          float ang = (aSeed.x + uMixerPhase * aSeed.w) * 6.2831853;
           float rx = 0.78 * aSeed.y;
           float rz = 1.82 * aSeed.y;
-          transformed.x = position.x + cos(ang) * rx + sin(ang * 2.0 + uTime * 1.3) * 0.08;
+          float act = clamp(uMixerActivity, 0.0, 2.0);
+          float swirlAmp = 0.25 + 0.75 * smoothstep(0.0, 0.4, act);
+          transformed.x = position.x + cos(ang) * rx + sin(ang * 2.0 + uMixerPhase * 1.3) * 0.08 * swirlAmp;
           transformed.z = position.z + sin(ang) * rz;
-          float hWave = 0.5 + 0.5 * sin(ang * 2.0 + aSeed.z * 6.2831 + uTime * 1.4);
-          transformed.y = mix(floorY, topY, mix(aSeed.z, hWave, 0.35));
-          vParticleAlpha = 0.78 + 0.22 * sin(uTime * 2.5 + aSeed.x * 6.2831);
-          vPointScale = 0.78 + 0.35 * sin(ang + aSeed.z * 3.1415);
+          float hWave = 0.5 + 0.5 * sin(ang * 2.0 + aSeed.z * 6.2831 + uMixerPhase * 1.4);
+          transformed.y = mix(floorY, topY, mix(aSeed.z, hWave, 0.35 * swirlAmp));
+          vParticleAlpha = mix(0.28, 0.82 + 0.18 * sin(uTime * 2.5 + aSeed.x * 6.2831), smoothstep(0.0, 0.35, act));
+          vPointScale = (0.72 + 0.34 * sin(ang + aSeed.z * 3.1415)) * (0.85 + 0.2 * clamp(act, 0.0, 1.8));
         } else {
           // Directed hydraulic stream from North/RAS inlets toward T03 -> T04 overflow (3.55, -0.82, 0.85)
-          float p = fract(aSeed.x + uTime * aSeed.w);
+          float p = fract(aSeed.x + uT03FlowPhase * aSeed.w);
+          float flowAct = smoothstep(0.02, 0.25, uT03FlowActivity);
           float startX = 4.15 + (aSeed.y - 0.5) * 0.7;
           float startZ = -1.55 + (aSeed.z - 0.5) * 0.4;
           float midX = 4.95;
@@ -2092,10 +2173,10 @@ export function buildPipingAndSim(
           float inv = 1.0 - p;
           transformed.x = inv * inv * startX + 2.0 * inv * p * midX + p * p * endX;
           transformed.z = inv * inv * startZ + 2.0 * inv * p * midZ + p * p * endZ;
-          float arcY = mix(topY - 0.35, topY - 0.04, p) + sin(p * 12.56 + uTime * 2.0) * 0.14;
+          float arcY = mix(topY - 0.35, topY - 0.04, p) + sin(p * 12.56 + uT03FlowPhase * 2.0) * 0.14;
           transformed.y = clamp(arcY, floorY, topY);
-          vParticleAlpha = smoothstep(0.0, 0.15, p) * (1.0 - smoothstep(0.82, 1.0, p));
-          vPointScale = 0.85 + 0.4 * sin(p * 3.14159);
+          vParticleAlpha = flowAct * smoothstep(0.0, 0.15, p) * (1.0 - smoothstep(0.82, 1.0, p));
+          vPointScale = (0.85 + 0.4 * sin(p * 3.14159)) * (0.65 + 0.45 * flowAct);
         }
         `
       )
@@ -2313,13 +2394,15 @@ export function buildPipingAndSim(
   microBubblePoints.renderOrder = 6;
   simulationGroup.add(microBubblePoints);
 
-  // 7i. Inter-Tank Hydraulic Flow Particle Paths (T01 -> T02 -> T03 -> T04 -> T05 -> T07A & Nitrate Recycle)
+  // 7i. Inter-Tank Hydraulic Flow Particle Paths (T01 -> T02 -> T03 -> T04 -> T05 -> T07A, NO3, RAS/WAS, Bypass & Backwash)
   interface HydraulicPathSpec {
     curve: THREE.CatmullRomCurve3;
     colorHex: number;
     speed: number;
     trains: number;
     tubeRadius: number;
+    circuit: FlowCircuitKey;
+    dormantHide?: boolean;
   }
 
   const hydraulicPathsGroup = new THREE.Group();
@@ -2334,8 +2417,27 @@ export function buildPipingAndSim(
       0.35
     );
 
+  const wasHydraulicCurve = makeSmoothHydraulicCurve([
+    [-0.3, -3.42, 1.1],
+    [-0.3, -0.36, 1.1],
+    [-0.3, -0.36, 0.25],
+    [-1.45, -0.36, 0.25],
+    [-2.15, -0.36, 0.25],
+    [-2.15, -1.05, 0.25],
+    [-2.42, -1.85, 0.65],
+  ]);
+
+  const wp01bBypassHydraulicCurve = makeSmoothHydraulicCurve([
+    [-4.6, -3.15, -1.25],
+    [-4.6, -0.65, -1.25],
+    [-4.1, -0.65, -1.25],
+    [-4.1, -3.28, -1.25],
+    [-4.35, -2.65, -1.62],
+    [-4.75, -2.35, -1.42],
+  ]);
+
   const hydraulicPaths: HydraulicPathSpec[] = [
-    // 1. T01-A -> T01-B (Anaerobic compartments via 3x D114 partition ports)
+    // 0. T01-A -> T01-B (Anaerobic compartments via 3x D114 partition ports)
     {
       curve: makeSmoothHydraulicCurve([
         [-5.15, -1.62, 1.65],
@@ -2348,8 +2450,9 @@ export function buildPipingAndSim(
       speed: 0.24,
       trains: 6,
       tubeRadius: 0.012,
+      circuit: 't01_ab',
     },
-    // 2. T01-B -> FLOWTECH R250 -> T02 Equalization Tank (longitudinal sweep toward WP02)
+    // 1. T01-B -> FLOWTECH R250 -> T02 Equalization Tank (longitudinal sweep toward WP02)
     {
       curve: makeSmoothHydraulicCurve([
         [-4.6, -3.15, -1.25],
@@ -2366,8 +2469,9 @@ export function buildPipingAndSim(
       speed: 0.2,
       trains: 9,
       tubeRadius: 0.014,
+      circuit: 'wp01b',
     },
-    // 3a. T02 Equalization -> T03 Anoxic Tank (WP02 transfer & S-curve sweep past MX03 mixers)
+    // 2. T02 Equalization -> T03 Anoxic Tank (WP02 transfer & S-curve sweep past MX03 mixers)
     {
       curve: makeSmoothHydraulicCurve([
         [2.72, -3.05, -1.55],
@@ -2383,8 +2487,9 @@ export function buildPipingAndSim(
       speed: 0.24,
       trains: 10,
       tubeRadius: 0.015,
+      circuit: 'wp02',
     },
-    // 3b. T02 -> T03 Mid-compartment hydraulic bridge (slotted weir connection)
+    // 3. T02 -> T03 Mid-compartment hydraulic bridge (slotted weir connection)
     {
       curve: makeSmoothHydraulicCurve([
         [1.95, -1.38, -0.82],
@@ -2397,6 +2502,7 @@ export function buildPipingAndSim(
       speed: 0.28,
       trains: 5,
       tubeRadius: 0.011,
+      circuit: 'wp02',
     },
     // 4. T03 Anoxic -> T04 Aerobic MBBR (Updated 12.11 gravity overflow & sweep to T05 weir)
     {
@@ -2414,8 +2520,9 @@ export function buildPipingAndSim(
       speed: 0.27,
       trains: 10,
       tubeRadius: 0.015,
+      circuit: 't03_t04',
     },
-    // 5. T04 MBBR -> T03 Anoxic (Internal Nitrate Recycle 3.0 m3/h)
+    // 5. T04 MBBR -> T03 Anoxic (Internal Nitrate Recycle 3.0 m3/h — supports boost, stop & reverse)
     {
       curve: makeSmoothHydraulicCurve([
         [1.45, -3.05, 0.65],
@@ -2428,6 +2535,7 @@ export function buildPipingAndSim(
       speed: 0.25,
       trains: 7,
       tubeRadius: 0.012,
+      circuit: 'wp04_nitrate',
     },
     // 6. T04 MBBR -> T05 Clarifier -> T07A Buffer
     {
@@ -2445,6 +2553,54 @@ export function buildPipingAndSim(
       speed: 0.23,
       trains: 10,
       tubeRadius: 0.014,
+      circuit: 't04_t05',
+    },
+    // 7. T05 Clarifier -> T03 Anoxic (Return Activated Sludge RAS)
+    {
+      curve: makeSmoothHydraulicCurve([
+        [-0.3, -3.42, 1.1],
+        [-0.3, -0.44, 0.32],
+        [1.65, -0.44, 0.32],
+        [3.92, -0.44, 0.32],
+        [4.15, -1.12, 0.15],
+        [4.55, -1.65, -0.35],
+      ]),
+      colorHex: 0xd97706,
+      speed: 0.22,
+      trains: 7,
+      tubeRadius: 0.012,
+      circuit: 'wp05_ras',
+      dormantHide: true,
+    },
+    // 8. T05 Clarifier -> T06 Sludge Digestion Tank (Excess Sludge Waste WAS — activates when WP05 = WAS / Both)
+    {
+      curve: wasHydraulicCurve,
+      colorHex: 0xea580c,
+      speed: 0.25,
+      trains: 7,
+      tubeRadius: 0.013,
+      circuit: 'wp05_was',
+      dormantHide: true,
+    },
+    // 9. T01-B DN34 Hydraulic Bypass Mixing Loop (surges when WP01B = Bypass)
+    {
+      curve: wp01bBypassHydraulicCurve,
+      colorHex: 0xfbbf24,
+      speed: 0.32,
+      trains: 5,
+      tubeRadius: 0.011,
+      circuit: 'wp01b_bypass',
+      dormantHide: true,
+    },
+    // 10. FT07 Pressure Filter Backwash Return -> Exposed Wall Line -> Trench -> T01-B (activates when FP07A = Backwash)
+    {
+      curve: backwashCurve,
+      colorHex: 0xf97316,
+      speed: 0.24,
+      trains: 9,
+      tubeRadius: 0.014,
+      circuit: 'fp07_backwash',
+      dormantHide: true,
     },
   ];
 
@@ -2455,7 +2611,7 @@ export function buildPipingAndSim(
     const tubeMat = new THREE.MeshBasicMaterial({
       color: hp.colorHex,
       transparent: true,
-      opacity: 0.36,
+      opacity: hp.dormantHide ? 0.0 : 0.36,
       depthWrite: false,
       blending: THREE.NormalBlending,
     });
@@ -2499,8 +2655,8 @@ export function buildPipingAndSim(
   if (cometInstanced.instanceColor) cometInstanced.instanceColor.needsUpdate = true;
   hydraulicPathsGroup.add(cometInstanced);
 
-  // 7j. High-Density Inter-Basin Wastewater Flow Particle System (T02 Equalization -> T03 Anoxic -> T04 MBBR -> T05 Clarifier -> T07A + NO3 & RAS Recycle)
-  // Pre-baked curve frame LUT (64 samples/stream) enables 1,400 swirling droplets at 60fps with zero GC allocations.
+  // 7j. High-Density Inter-Basin Wastewater Flow Particle System (T01 -> T02 -> T03 -> T04 -> T05 -> T07A + NO3, RAS/WAS, Bypass & Backwash)
+  // Pre-baked curve frame LUT (64 samples/stream) enables 1,700+ swirling droplets at 60fps with zero GC allocations.
   interface FlowStreamSpec {
     curve: THREE.CatmullRomCurve3;
     startHex: number;
@@ -2510,10 +2666,12 @@ export function buildPipingAndSim(
     radiusMin: number;
     radiusMax: number;
     swirlTurns: number;
+    circuit: FlowCircuitKey;
+    dormantHide?: boolean;
   }
 
   const flowStreams: FlowStreamSpec[] = [
-    // 1. T01-B -> T02 Equalization inlet sweep
+    // 0. T01-B -> T02 Equalization inlet sweep
     {
       curve: hydraulicPaths[1].curve,
       startHex: 0xd97706,
@@ -2523,8 +2681,9 @@ export function buildPipingAndSim(
       radiusMin: 0.018,
       radiusMax: 0.095,
       swirlTurns: 2.2,
+      circuit: 'wp01b',
     },
-    // 2. T02 Equalization -> T03 Anoxic (WP02 transfer + MX03 mixing corridor)
+    // 1. T02 Equalization -> T03 Anoxic (WP02 transfer + MX03 mixing corridor)
     {
       curve: hydraulicPaths[2].curve,
       startHex: 0xf59e0b,
@@ -2534,8 +2693,9 @@ export function buildPipingAndSim(
       radiusMin: 0.02,
       radiusMax: 0.115,
       swirlTurns: 3.0,
+      circuit: 'wp02',
     },
-    // 3. T02 -> T03 Submerged slotted overflow bridge
+    // 2. T02 -> T03 Submerged slotted overflow bridge
     {
       curve: hydraulicPaths[3].curve,
       startHex: 0xfbbf24,
@@ -2545,8 +2705,9 @@ export function buildPipingAndSim(
       radiusMin: 0.016,
       radiusMax: 0.085,
       swirlTurns: 2.0,
+      circuit: 'wp02',
     },
-    // 4. T03 Anoxic -> T04 Aerobic MBBR (Updated 12.11 gravity overflow, no WP03)
+    // 3. T03 Anoxic -> T04 Aerobic MBBR (Updated 12.11 gravity overflow, no WP03)
     {
       curve: hydraulicPaths[4].curve,
       startHex: 0x14b8a6,
@@ -2556,8 +2717,9 @@ export function buildPipingAndSim(
       radiusMin: 0.02,
       radiusMax: 0.12,
       swirlTurns: 3.2,
+      circuit: 't03_t04',
     },
-    // 5. T04 MBBR -> T03 Anoxic (Internal Nitrate Recycle 3.0 m3/h)
+    // 4. T04 MBBR -> T03 Anoxic (Internal Nitrate Recycle 3.0 m3/h)
     {
       curve: hydraulicPaths[5].curve,
       startHex: 0x8b5cf6,
@@ -2567,8 +2729,9 @@ export function buildPipingAndSim(
       radiusMin: 0.015,
       radiusMax: 0.075,
       swirlTurns: 2.4,
+      circuit: 'wp04_nitrate',
     },
-    // 6. T04 MBBR -> T05 Clarifier center stilling well & radial rise to V-notch weir
+    // 5. T04 MBBR -> T05 Clarifier center stilling well & radial rise to V-notch weir
     {
       curve: makeSmoothHydraulicCurve([
         [1.12, -0.87, 1.1],
@@ -2586,17 +2749,11 @@ export function buildPipingAndSim(
       radiusMin: 0.02,
       radiusMax: 0.11,
       swirlTurns: 2.8,
+      circuit: 't04_t05',
     },
-    // 7. T05 Clarifier hopper -> T03 Anoxic (Return Activated Sludge RAS 3.0 m3/h)
+    // 6. T05 Clarifier hopper -> T03 Anoxic (Return Activated Sludge RAS 3.0 m3/h)
     {
-      curve: makeSmoothHydraulicCurve([
-        [-0.3, -3.42, 1.1],
-        [-0.3, -0.44, 0.32],
-        [1.65, -0.44, 0.32],
-        [3.92, -0.44, 0.32],
-        [4.15, -1.12, 0.15],
-        [4.55, -1.65, -0.35],
-      ]),
+      curve: hydraulicPaths[7].curve,
       startHex: 0xb45309,
       endHex: 0xf59e0b,
       speed: 0.22,
@@ -2604,8 +2761,10 @@ export function buildPipingAndSim(
       radiusMin: 0.014,
       radiusMax: 0.068,
       swirlTurns: 2.1,
+      circuit: 'wp05_ras',
+      dormantHide: true,
     },
-    // 8. T05 Clarifier launder -> T07A Intermediate Buffer Tank
+    // 7. T05 Clarifier launder -> T07A Intermediate Buffer Tank
     {
       curve: makeSmoothHydraulicCurve([
         [-0.95, -1.04, 0.52],
@@ -2622,6 +2781,46 @@ export function buildPipingAndSim(
       radiusMin: 0.016,
       radiusMax: 0.088,
       swirlTurns: 2.2,
+      circuit: 't05_t07a',
+    },
+    // 8. T05 Clarifier hopper -> T06 Sludge Digestion Tank (Excess Sludge Waste WAS)
+    {
+      curve: wasHydraulicCurve,
+      startHex: 0xc2410c,
+      endHex: 0xfb923c,
+      speed: 0.25,
+      count: 120,
+      radiusMin: 0.015,
+      radiusMax: 0.078,
+      swirlTurns: 2.2,
+      circuit: 'wp05_was',
+      dormantHide: true,
+    },
+    // 9. T01-B DN34 Bypass Hydraulic Mixing Jet Loop
+    {
+      curve: wp01bBypassHydraulicCurve,
+      startHex: 0xd97706,
+      endHex: 0xfde047,
+      speed: 0.34,
+      count: 90,
+      radiusMin: 0.016,
+      radiusMax: 0.095,
+      swirlTurns: 2.8,
+      circuit: 'wp01b_bypass',
+      dormantHide: true,
+    },
+    // 10. FT07 Pressure Filter Backwash Return -> T01-B
+    {
+      curve: backwashCurve,
+      startHex: 0xb45309,
+      endHex: 0xf97316,
+      speed: 0.24,
+      count: 120,
+      radiusMin: 0.014,
+      radiusMax: 0.06,
+      swirlTurns: 2.0,
+      circuit: 'fp07_backwash',
+      dormantHide: true,
     },
   ];
 
@@ -2632,6 +2831,8 @@ export function buildPipingAndSim(
     endColor: THREE.Color;
     speed: number;
     swirlTurns: number;
+    circuitIdx: number;
+    dormantHide: boolean;
   }
 
   const _lutPos = new THREE.Vector3();
@@ -2667,6 +2868,8 @@ export function buildPipingAndSim(
       endColor: new THREE.Color(stream.endHex),
       speed: stream.speed,
       swirlTurns: stream.swirlTurns,
+      circuitIdx: CIRCUIT_INDEX[stream.circuit],
+      dormantHide: Boolean(stream.dormantHide),
     };
   });
 
@@ -2778,6 +2981,98 @@ export function buildPipingAndSim(
   let flowParticlesUserVisible = true;
   let simCurrentlyActive = true;
 
+  // Pump-state-driven hydraulic circuit kinematics (smooth damped velocities + continuous accumulated phases, zero GC)
+  let activePumpStates: PumpOperationState = { ...DEFAULT_PUMP_STATES };
+  const circuitTargetVel = new Float32Array(CIRCUIT_COUNT);
+  const circuitVel = new Float32Array(CIRCUIT_COUNT);
+  const circuitPhase = new Float32Array(CIRCUIT_COUNT);
+  let mx03TargetVel = getMx03TargetVelocity(DEFAULT_PUMP_STATES.mx03);
+  let mx03Vel = mx03TargetVel;
+  let mx03Phase = 0;
+
+  const computeCircuitTargets = (states: PumpOperationState) => {
+    const wp01bFwd =
+      states.wp01b === 'boost'
+        ? 1.85
+        : states.wp01b === 'normal'
+          ? 1.0
+          : states.wp01b === 'bypass'
+            ? 0.12
+            : 0.0;
+    const wp01bBypass =
+      states.wp01b === 'bypass'
+        ? 1.95
+        : states.wp01b === 'boost'
+          ? 0.45
+          : states.wp01b === 'normal'
+            ? 0.3
+            : 0.0;
+    const wp02Fwd =
+      states.wp02 === 'boost' ? 1.85 : states.wp02 === 'normal' ? 1.0 : 0.0;
+    const wp04Vel =
+      states.wp04 === 'boost'
+        ? 1.9
+        : states.wp04 === 'normal'
+          ? 1.0
+          : states.wp04 === 'reverse'
+            ? -1.25
+            : 0.0;
+    const rasVel =
+      states.wp05 === 'both' ? 1.25 : states.wp05 === 'ras' ? 1.0 : 0.0;
+    const wasVel =
+      states.wp05 === 'was' ? 1.65 : states.wp05 === 'both' ? 1.15 : 0.0;
+    const fpSuction =
+      states.fp07a === 'backwash' ? 1.65 : states.fp07a === 'filter' ? 1.0 : 0.0;
+    const fpFilter = states.fp07a === 'filter' ? 1.0 : 0.0;
+    const fpBackwash = states.fp07a === 'backwash' ? 1.75 : 0.0;
+
+    // Gravity-coupled T03->T04 overflow scales with actual inflows (WP02 + NO3 recycle + RAS)
+    const t03InflowSum =
+      wp02Fwd * 0.52 + Math.max(-0.25, wp04Vel * 0.3) + rasVel * 0.22;
+    const t03ToT04Vel = Math.max(0.0, t03InflowSum);
+
+    // Clarifier & intermediate tank cascade follows forward throughput WP02 (minimal trickle when WP02 stops)
+    const t04ToT05Vel = wp02Fwd > 0.01 ? wp02Fwd : 0.0;
+    const t05ToT07aVel = wp02Fwd > 0.01 ? wp02Fwd * 0.96 : 0.0;
+
+    circuitTargetVel[CIRCUIT_INDEX.inlet] =
+      states.wp01b === 'off' ? 0.32 : states.wp01b === 'boost' ? 1.45 : 1.0;
+    circuitTargetVel[CIRCUIT_INDEX.t01_ab] =
+      states.wp01b === 'off'
+        ? 0.22
+        : states.wp01b === 'boost'
+          ? 1.55
+          : states.wp01b === 'bypass'
+            ? 0.58
+            : 1.0;
+    circuitTargetVel[CIRCUIT_INDEX.wp01b] = wp01bFwd;
+    circuitTargetVel[CIRCUIT_INDEX.wp01b_bypass] = wp01bBypass;
+    circuitTargetVel[CIRCUIT_INDEX.wp02] = wp02Fwd;
+    circuitTargetVel[CIRCUIT_INDEX.t03_t04] = t03ToT04Vel;
+    circuitTargetVel[CIRCUIT_INDEX.wp04_nitrate] = wp04Vel;
+    circuitTargetVel[CIRCUIT_INDEX.t04_t05] = t04ToT05Vel;
+    circuitTargetVel[CIRCUIT_INDEX.wp05_ras] = rasVel;
+    circuitTargetVel[CIRCUIT_INDEX.wp05_was] = wasVel;
+    circuitTargetVel[CIRCUIT_INDEX.t05_t07a] = t05ToT07aVel;
+    circuitTargetVel[CIRCUIT_INDEX.fp07_suction] = fpSuction;
+    circuitTargetVel[CIRCUIT_INDEX.fp07_filter] = fpFilter;
+    circuitTargetVel[CIRCUIT_INDEX.fp07_backwash] = fpBackwash;
+    circuitTargetVel[CIRCUIT_INDEX.air] = 1.0;
+    circuitTargetVel[CIRCUIT_INDEX.odor_chem] = wp02Fwd > 0.01 ? 1.0 : 0.65;
+
+    mx03TargetVel = getMx03TargetVelocity(states.mx03);
+  };
+
+  // Seed initial velocities immediately (no ramp-up lag on initial load)
+  computeCircuitTargets(activePumpStates);
+  circuitVel.set(circuitTargetVel);
+  mx03Vel = mx03TargetVel;
+
+  const setPumpStates = (states: PumpOperationState) => {
+    activePumpStates = { ...states };
+    computeCircuitTargets(activePumpStates);
+  };
+
   // Reusable scratch objects (zero GC per frame)
   const _dummy = new THREE.Object3D();
   const _pos = new THREE.Vector3();
@@ -2805,7 +3100,7 @@ export function buildPipingAndSim(
   };
 
   const updateSimulation = (
-    _dt: number,
+    dt: number,
     elapsed: number,
     speedMult: number,
     waterLevelMap?: Map<string, number>,
@@ -2816,6 +3111,24 @@ export function buildPipingAndSim(
     const t = elapsed * speedMult;
     const aeroT = aeroPhaseElapsed * speedMult;
     const clampedSpeed = THREE.MathUtils.clamp(simSpeedValue, 0.2, 3.5);
+    const stepDt = Math.max(0, Math.min(dt, 0.1));
+    const flowStep = stepDt * clampedSpeed * speedMult;
+
+    // Smoothly damp each pump circuit velocity & integrate continuous phase (zero particle jumping!)
+    circuitTargetVel[CIRCUIT_INDEX.air] = 1.0 + aerationBoostFactor * 1.4;
+    for (let c = 0; c < CIRCUIT_COUNT; c++) {
+      circuitVel[c] = THREE.MathUtils.damp(circuitVel[c], circuitTargetVel[c], 4.8, stepDt);
+      if (Math.abs(circuitVel[c]) < 0.002 && Math.abs(circuitTargetVel[c]) < 0.002) {
+        circuitVel[c] = 0;
+      }
+      circuitPhase[c] += flowStep * circuitVel[c];
+    }
+    mx03Vel = THREE.MathUtils.damp(mx03Vel, mx03TargetVel, 4.8, stepDt);
+    if (Math.abs(mx03Vel) < 0.002 && Math.abs(mx03TargetVel) < 0.002) {
+      mx03Vel = 0;
+    }
+    mx03Phase += flowStep * mx03Vel;
+
     flowParticleUniforms.uTime.value = t;
     flowParticleUniforms.uFlowSpeed.value = clampedSpeed;
 
@@ -2868,15 +3181,22 @@ export function buildPipingAndSim(
     }
     mbbrInstanced.instanceMatrix.needsUpdate = true;
 
+    // Pipe flow tracer beads driven by individual pump circuit velocities & phases
     let idx = 0;
     for (let r = 0; r < flowRoutes.length; r++) {
       const route = flowRoutes[r];
+      const cId = CIRCUIT_INDEX[route.circuit];
+      const vel = circuitVel[cId];
+      const absVel = Math.abs(vel);
+      const cPhase = circuitPhase[cId];
+      const beadScale = THREE.MathUtils.smoothstep(absVel, 0.02, 0.22) * (0.85 + Math.min(absVel, 2.0) * 0.18);
       for (let j = 0; j < route.count; j++) {
-        const u = ((j / route.count) + t * route.speed * 0.25) % 1;
+        const rawU = j / route.count + cPhase * route.speed * 0.25;
+        const u = rawU - Math.floor(rawU);
         route.curve.getPointAt(u, _pos);
         _dummy.position.copy(_pos);
         _dummy.rotation.set(0, 0, 0);
-        _dummy.scale.setScalar(1);
+        _dummy.scale.setScalar(beadScale);
         _dummy.updateMatrix();
         particleInstanced.setMatrixAt(idx, _dummy.matrix);
         idx++;
@@ -2884,20 +3204,40 @@ export function buildPipingAndSim(
     }
     particleInstanced.instanceMatrix.needsUpdate = true;
 
-    // Update inter-tank hydraulic particle comet trails (speed & streak elongation synced to simSpeed)
-    const speedStretch = 0.88 + clampedSpeed * 0.26;
+    // Update inter-tank hydraulic particle comet trails (speed, streak elongation & 180° reversal per pump!)
     let cometIdx = 0;
     for (let p = 0; p < hydraulicPaths.length; p++) {
       const hp = hydraulicPaths[p];
+      const cId = CIRCUIT_INDEX[hp.circuit];
+      const vel = circuitVel[cId];
+      const absVel = Math.abs(vel);
+      const cPhase = circuitPhase[cId];
+      const dirSign = vel < -0.001 ? -1 : 1;
+      const activity = THREE.MathUtils.smoothstep(absVel, 0.02, 0.25);
+
+      // Modulate guide tube opacity to clearly distinguish LIVE, BOOSTED, and STOPPED flow corridors
+      const tubeMat = hydraulicTubeMats[p];
+      if (hp.dormantHide) {
+        tubeMat.opacity = activity * (0.28 + Math.min(absVel, 2.0) * 0.14);
+      } else {
+        tubeMat.opacity = 0.06 + activity * (0.26 + Math.min(absVel, 2.0) * 0.11);
+      }
+
+      const speedStretch = 0.78 + Math.min(absVel * clampedSpeed, 3.6) * 0.24;
       for (let tr = 0; tr < hp.trains; tr++) {
-        const headU = ((tr / hp.trains) + t * hp.speed) % 1;
+        const rawHead = tr / hp.trains + cPhase * hp.speed;
+        const headU = rawHead - Math.floor(rawHead);
         for (let b = 0; b < beadsPerTrain; b++) {
-          const u = (headU - b * 0.017 + 1) % 1;
+          const rawU = headU - dirSign * b * 0.017;
+          const u = rawU - Math.floor(rawU);
           hp.curve.getPointAt(u, _pos);
           hp.curve.getTangentAt(u, _tan).normalize();
-          const edgeFade = Math.min(u / 0.06, (1 - u) / 0.06, 1);
-          const radialScale = (1.12 - b * 0.22) * edgeFade;
-          const lengthScale = (1.35 - b * 0.2) * speedStretch * edgeFade;
+          if (dirSign < 0) {
+            _tan.negate();
+          }
+          const edgeFade = Math.min(u / 0.06, (1 - u) / 0.06, 1) * activity;
+          const radialScale = (1.08 - b * 0.21) * edgeFade;
+          const lengthScale = (1.32 - b * 0.2) * speedStretch * edgeFade;
           _dummy.position.copy(_pos);
           _dummy.quaternion.setFromUnitVectors(_forwardZ, _tan);
           _dummy.scale.set(radialScale, radialScale, lengthScale);
@@ -2909,14 +3249,24 @@ export function buildPipingAndSim(
     }
     cometInstanced.instanceMatrix.needsUpdate = true;
 
-    // Update 1,400 swirling inter-basin wastewater flow particles via pre-baked curve LUT (zero GC)
+    // Update 1,700+ swirling inter-basin wastewater flow particles via pre-baked curve LUT (zero GC)
     if (hydraulicPathsGroup.visible) {
       const maxIdx = LUT_SAMPLES - 1;
-      const swirlGain = 0.85 + clampedSpeed * 0.16;
       for (let i = 0; i < totalFlowParticles; i++) {
         const sIdx = fpStreamIdx[i];
         const lut = bakedStreams[sIdx];
-        const rawU = fpPhase[i] + t * lut.speed * fpSpeedJitter[i];
+        const vel = circuitVel[lut.circuitIdx];
+        const absVel = Math.abs(vel);
+        const cPhase = circuitPhase[lut.circuitIdx];
+        const dirSign = vel < -0.001 ? -1 : 1;
+        const activity = THREE.MathUtils.smoothstep(absVel, 0.02, 0.24);
+
+        if (activity < 0.005 && lut.dormantHide) {
+          flowAlphas[i] = 0;
+          continue;
+        }
+
+        const rawU = fpPhase[i] + cPhase * lut.speed * fpSpeedJitter[i];
         const u = rawU - Math.floor(rawU);
 
         const fIdx = u * maxIdx;
@@ -2940,8 +3290,9 @@ export function buildPipingAndSim(
         const by = d[b0 + 7] + (d[b1 + 7] - d[b0 + 7]) * frac;
         const bz = d[b0 + 8] + (d[b1 + 8] - d[b0 + 8]) * frac;
 
-        // Helical radial swirl around flow streamline (expands gently inside open basins)
-        const angle = fpAngle[i] + u * lut.swirlTurns * Math.PI * 2 + t * 1.4;
+        // Helical radial swirl around flow streamline (reverses spin & scales turbulence with pump speed)
+        const swirlGain = 0.72 + Math.min(absVel * clampedSpeed, 3.2) * 0.18;
+        const angle = fpAngle[i] + u * lut.swirlTurns * Math.PI * 2 * dirSign + cPhase * 1.4;
         const rad = fpRadius[i] * swirlGain * (0.7 + 0.45 * Math.sin(u * Math.PI));
         const ca = Math.cos(angle) * rad;
         const sa = Math.sin(angle) * rad;
@@ -2958,10 +3309,11 @@ export function buildPipingAndSim(
         flowColors[p3 + 1] = sc.g + (ec.g - sc.g) * u;
         flowColors[p3 + 2] = sc.b + (ec.b - sc.b) * u;
 
-        // Smooth entrance/exit fade + subtle travelling hydraulic wave pulse
+        // Smooth entrance/exit fade + directional travelling hydraulic wave pulse + standby dimming
         const edgeFade = Math.min(u / 0.08, (1.0 - u) / 0.08, 1.0);
-        const wavePulse = 0.78 + 0.22 * Math.sin((u * 6.0 - t * 1.6) * Math.PI);
-        flowAlphas[i] = edgeFade * wavePulse;
+        const wavePulse = 0.78 + 0.22 * Math.sin((u * 6.0 - cPhase * 1.6) * Math.PI);
+        const visibilityFactor = lut.dormantHide ? activity : 0.08 + 0.92 * activity;
+        flowAlphas[i] = edgeFade * wavePulse * visibilityFactor;
       }
       flowPosAttr.needsUpdate = true;
       flowColAttr.needsUpdate = true;
@@ -2972,13 +3324,24 @@ export function buildPipingAndSim(
     const aeroRingT = THREE.MathUtils.lerp(t, aeroT, 0.72);
     for (let i = 0; i < ringSpecs.length; i++) {
       const rs = ringSpecs[i];
-      const ringTime = rs.tankId === 'T02' || rs.tankId === 'T04' ? aeroRingT : t;
-      const p = (rs.phase + ringTime * rs.speed) % 1;
+      let ringPhase: number;
+      let ringActivity = 1.0;
+      if (rs.tankId === 'T02' || rs.tankId === 'T04') {
+        ringPhase = aeroRingT;
+      } else if (rs.tankId === 'T03') {
+        ringPhase = Math.abs(mx03Phase);
+        ringActivity = THREE.MathUtils.smoothstep(Math.abs(mx03Vel), 0.02, 0.25);
+      } else {
+        const cId = CIRCUIT_INDEX[rs.circuit];
+        ringPhase = Math.abs(circuitPhase[cId]);
+        ringActivity = THREE.MathUtils.smoothstep(Math.abs(circuitVel[cId]), 0.02, 0.22);
+      }
+      const rawP = rs.phase + ringPhase * rs.speed;
+      const p = rawP - Math.floor(rawP);
       const surfY = (waterLevelMap?.get(rs.tankId) ?? TANK_FLOOR_Y + 2.8) + 0.025;
       const sc = THREE.MathUtils.lerp(rs.minScale, rs.maxScale, p);
-      // Taper ring thickness down at end of expansion cycle so it fades organically
       const fade = Math.sin(p * Math.PI);
-      const radialScale = sc * (0.72 + fade * 0.28);
+      const radialScale = sc * (0.72 + fade * 0.28) * ringActivity;
       _dummy.position.set(rs.x, surfY, rs.z);
       _dummy.rotation.set(0, 0, 0);
       _dummy.scale.set(radialScale, 1, radialScale);
@@ -2987,10 +3350,14 @@ export function buildPipingAndSim(
     }
     ringInstanced.instanceMatrix.needsUpdate = true;
 
-    // Update gravity waterfall & weir droplets
+    // Update gravity waterfall & weir droplets coupled to driving pump circuits
     for (let i = 0; i < dropSpecs.length; i++) {
       const ds = dropSpecs[i];
-      const p = (ds.phase + t * ds.speed) % 1;
+      const cId = CIRCUIT_INDEX[ds.circuit];
+      const absVel = Math.abs(circuitVel[cId]);
+      const dropActivity = THREE.MathUtils.smoothstep(absVel, 0.03, 0.22);
+      const rawP = ds.phase + Math.abs(circuitPhase[cId]) * ds.speed;
+      const p = rawP - Math.floor(rawP);
       const targetY = Math.min(
         (waterLevelMap?.get(ds.tankId) ?? TANK_FLOOR_Y + 2.5) - 0.02,
         ds.startY - 0.14
@@ -3002,7 +3369,11 @@ export function buildPipingAndSim(
         ds.startZ + ds.dz * p
       );
       _dummy.rotation.set(0, 0, 0);
-      _dummy.scale.set(0.75, 1.4 + grav * 1.2, 0.75);
+      _dummy.scale.set(
+        0.75 * dropActivity,
+        (1.4 + grav * 1.2) * dropActivity,
+        0.75 * dropActivity
+      );
       _dummy.updateMatrix();
       dropInstanced.setMatrixAt(i, _dummy.matrix);
     }
@@ -3011,6 +3382,10 @@ export function buildPipingAndSim(
     // Update GPU shader uniforms for MBBR aeration & Anoxic mixing particle systems (zero CPU loop)
     aeroUniforms.uTime.value = t;
     aeroUniforms.uAeroPhase.value = aeroT;
+    aeroUniforms.uMixerPhase.value = mx03Phase;
+    aeroUniforms.uMixerActivity.value = Math.abs(mx03Vel);
+    aeroUniforms.uT03FlowPhase.value = circuitPhase[CIRCUIT_INDEX.t03_t04];
+    aeroUniforms.uT03FlowActivity.value = Math.abs(circuitVel[CIRCUIT_INDEX.t03_t04]);
     aeroUniforms.uTopY.value.set(
       waterLevelMap?.get('T02') ?? TANK_FLOOR_Y + t02Spec.wlM,
       waterLevelMap?.get('T04') ?? TANK_FLOOR_Y + t04Spec.wlM,
@@ -3027,6 +3402,7 @@ export function buildPipingAndSim(
     setSimActive,
     setFlowParticlesVisible,
     setTheme,
+    setPumpStates,
     updateSimulation,
     dispose: () => {
       bubbleGeo.dispose();
