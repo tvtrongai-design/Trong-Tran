@@ -1,0 +1,10 @@
+{
+  "name": "Mô Hình 3D HTXLNT 48 m³/ngày - Vượt tải 10% MMQN",
+  "description": "Mô hình 3D tương tác BIM/P\u0026ID hệ thống xử lý nước thải sinh hoạt công suất 52,8 m³/ngày.đêm (Dự án TTTM 06 Nguyễn Thụy, Quảng Ngãi) theo thuyết minh cập nhật 12.11 và hồ sơ MMQN-1025.",
+  "requestFramePermissions": [
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
